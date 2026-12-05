@@ -36,5 +36,24 @@ The format is fully reversible. The repack is the unpack run backwards:
 
 - [x] Unpack pipeline (imagefv → LZMA → inner FV → logo.img → 8 BMP frames)
 - [x] Original dumps + extracted art archived
-- [ ] Repacker script (`tools/repack.py`) — TODO
-- [ ] New logo design flashed & verified on-device
+- [x] Repacker (`tools/editframes.py` → `tools/repack.py` → `tools/verify.py`)
+- [x] Snapdragon chip emblem flashed to imagefv_a & verified booting (2026-12-05)
+
+## Working toolchain (this repo)
+
+The repack is implemented and verified end-to-end:
+
+1. `tools/mkchip.py`    — generates `extracted/chip_emblem.png` (Snapdragon-style SoC).
+2. `tools/editframes.py`— composites the emblem over the POCO wordmark (x406-674,
+   y1090-1171, center 540,1130) on frames 4-7, writing pixels straight into the
+   decompressed BMP blob, then gzips it.
+3. `tools/repack.py`    — rebuilds logo.img (`LOGO!!!!` + new gzip), grows the inner
+   FV by whole 4096-byte blocks (FvLength/numblocks/16-bit FV checksum updated),
+   LZMA-compresses it, rebuilds the outer type-0x0B FFS (size + 8-bit header
+   checksum; File checksum stays fixed 0xAA since attr=0x00), emits `imagefv_new.img`.
+   It first asserts its checksum helpers reproduce all four original checksums.
+4. `tools/verify.py`    — re-unpacks `imagefv_new.img` the same way ABL would and
+   asserts the 62 MB blob equals the edited blob and frames 0-3 are byte-identical.
+
+Result: `build/imagefv_new.img` flashed to `imagefv_a`; device boots to Android,
+readback md5 matches. `imagefv_b` left pristine as the on-device fallback.
