@@ -100,3 +100,27 @@ adb pull /dev/block/by-name/splash     splash.img
 (`splash` symlinks to `sde60`, `imagefv_a`→`sde20`, `abl_a`→`sde11` on this unit.)
 
 See `docs/REPACK.md` for the (reversible) rebuild + flash procedure.
+
+---
+
+## ⛔ VERDICT: `imagefv` is signed — the pre-OS logo cannot be changed
+
+Tested on 2026-12-05: a byte-perfect repack (POCO wordmark → Snapdragon chip,
+`verify.py` round-trips it exactly) was flashed to `imagefv_a`. The phone **booted
+normally but ABL refused to draw the logo** and showed its built-in "bootloader
+unlocked" text instead.
+
+Reason: immediately after the 6 MiB firmware volume, the partition carries a
+**Qualcomm signed-image footer** — an ASN.1/DER X.509 certificate chain + RSA-PSS
+signature (`3082…`/`308202…` at `0x601218`,`0x601470`,`0x601721`) over a SHA-384
+hash table of the FV payload. Editing the payload invalidates the hash, so ABL's
+verification fails. This is enforced **even with the bootloader unlocked**.
+
+- Re-signing needs Xiaomi's private key (impossible).
+- Patching ABL to skip the check is impossible too — ABL sits in Qualcomm's fused
+  PBL→XBL→ABL secure-boot chain, which unlocking does **not** disable; a modified
+  ABL won't load (brick).
+
+**Therefore the only customizable boot visual on ingres is the Android
+`bootanimation`** (`/product/media/bootanimation.zip`, unsigned, in the OS). The
+tools here remain a complete, correct `imagefv` unpack/repack reference.
